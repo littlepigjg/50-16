@@ -53,6 +53,27 @@ export const EDITOR_TOOLS: ToolConfig[] = [
     description: '放置/移除陷阱（掉入即失败）',
   },
   {
+    tool: 'toggleDoor',
+    label: '开关门',
+    icon: '🚪',
+    color: 'bg-amber-500',
+    description: '放置/移除开关门（可被压力板控制）',
+  },
+  {
+    tool: 'pressurePlate',
+    label: '压力板',
+    icon: '🔘',
+    color: 'bg-cyan-500',
+    description: '放置/移除压力板（踩上触发门开关）',
+  },
+  {
+    tool: 'starGate',
+    label: '星星门',
+    icon: '🌀',
+    color: 'bg-purple-500',
+    description: '放置/移除星星门（收集足够星星后开启）',
+  },
+  {
     tool: 'erase',
     label: '擦除',
     icon: '🧹',

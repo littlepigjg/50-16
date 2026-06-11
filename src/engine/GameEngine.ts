@@ -3,6 +3,7 @@ import type {
   Direction,
   ExecutionState,
   Level,
+  MutableCell,
   Position,
   Program,
   ProgramBlock,
@@ -28,12 +29,57 @@ export function isValidPosition(
   );
 }
 
+export function getMutableCellAt(
+  mutableCells: MutableCell[],
+  pos: Position
+): MutableCell | undefined {
+  return mutableCells.find(
+    (mc) => mc.position.x === pos.x && mc.position.y === pos.y
+  );
+}
+
+export function cloneMutableCells(mutableCells: MutableCell[]): MutableCell[] {
+  return mutableCells.map((mc) => ({
+    position: { ...mc.position },
+    state: { ...mc.state },
+  }));
+}
+
+export function isCellWalkable(
+  cellType: CellType,
+  mutableCell?: MutableCell
+): boolean {
+  if (cellType === 'wall') return false;
+  if (cellType === 'pit') return true;
+  if (cellType === 'toggleDoor') {
+    if (mutableCell && mutableCell.state.type === 'toggleDoor') {
+      return mutableCell.state.isOpen;
+    }
+    return false;
+  }
+  if (cellType === 'starGate') {
+    if (mutableCell && mutableCell.state.type === 'starGate') {
+      return mutableCell.state.isOpen;
+    }
+    return false;
+  }
+  if (cellType === 'pressurePlate') {
+    return true;
+  }
+  return true;
+}
+
 export function isWalkable(
   level: Level,
-  pos: Position
+  pos: Position,
+  mutableCells?: MutableCell[]
 ): boolean {
   if (!isValidPosition(level, pos)) return false;
   const cell = level.grid[pos.y][pos.x];
+  if (mutableCells) {
+    const mutableCell = getMutableCellAt(mutableCells, pos);
+    return isCellWalkable(cell, mutableCell);
+  }
   return cell !== 'wall';
 }
 
@@ -89,7 +135,111 @@ export function createInitialExecutionState(
     collectedStars: [],
     currentStep: 0,
     totalSteps: 0,
+    mutableCells: cloneMutableCells(level.mutableCells || []),
   };
+}
+
+function toggleDoorGroup(
+  mutableCells: MutableCell[],
+  groupId: string
+): MutableCell[] {
+  return mutableCells.map((mc) => {
+    if (
+      mc.state.type === 'toggleDoor' &&
+      mc.state.groupId === groupId
+    ) {
+      return {
+        ...mc,
+        state: {
+          ...mc.state,
+          isOpen: !mc.state.isOpen,
+        },
+      };
+    }
+    return mc;
+  });
+}
+
+function updateStarGates(
+  mutableCells: MutableCell[],
+  collectedStarCount: number
+): MutableCell[] {
+  return mutableCells.map((mc) => {
+    if (mc.state.type === 'starGate') {
+      const shouldBeOpen = collectedStarCount >= mc.state.requiredStars;
+      if (mc.state.isOpen !== shouldBeOpen) {
+        return {
+          ...mc,
+          state: {
+            ...mc.state,
+            isOpen: shouldBeOpen,
+          },
+        };
+      }
+    }
+    return mc;
+  });
+}
+
+function updatePressurePlates(
+  mutableCells: MutableCell[],
+  robotPos: Position
+): MutableCell[] {
+  let result = mutableCells;
+  let changed = false;
+
+  result = result.map((mc) => {
+    if (mc.state.type === 'pressurePlate') {
+      const isPressed =
+        mc.position.x === robotPos.x && mc.position.y === robotPos.y;
+      if (mc.state.isPressed !== isPressed) {
+        changed = true;
+        return {
+          ...mc,
+          state: {
+            ...mc.state,
+            isPressed,
+          },
+        };
+      }
+    }
+    return mc;
+  });
+
+  if (changed) {
+    const pressedPlates = result.filter(
+      (mc) => mc.state.type === 'pressurePlate' && mc.state.isPressed
+    );
+    const triggeredGroups = new Set<string>();
+    pressedPlates.forEach((mc) => {
+      if (mc.state.type === 'pressurePlate') {
+        triggeredGroups.add(mc.state.targetGroupId);
+      }
+    });
+
+    const originalPlates = mutableCells.filter(
+      (mc) => mc.state.type === 'pressurePlate' && mc.state.isPressed
+    );
+    const originalGroups = new Set<string>();
+    originalPlates.forEach((mc) => {
+      if (mc.state.type === 'pressurePlate') {
+        originalGroups.add(mc.state.targetGroupId);
+      }
+    });
+
+    const newGroups = [...triggeredGroups].filter(
+      (g) => !originalGroups.has(g)
+    );
+    const releasedGroups = [...originalGroups].filter(
+      (g) => !triggeredGroups.has(g)
+    );
+
+    [...newGroups, ...releasedGroups].forEach((groupId) => {
+      result = toggleDoorGroup(result, groupId);
+    });
+  }
+
+  return result;
 }
 
 function flattenBlocks(
@@ -161,7 +311,13 @@ export function generateExecutionPlan(
   let state = createInitialExecutionState(level);
   state.totalSteps = estimateTotalSteps(program);
 
-  steps.push({ state: { ...state, robot: cloneRobotState(state.robot) } });
+  steps.push({
+    state: {
+      ...state,
+      robot: cloneRobotState(state.robot),
+      mutableCells: cloneMutableCells(state.mutableCells),
+    },
+  });
 
   function evaluateCondition(
     block: ProgramBlock,
@@ -170,7 +326,7 @@ export function generateExecutionPlan(
     const forward = getForwardPosition(robot);
     switch (block.type) {
       case 'ifWall':
-        return !isWalkable(level, forward);
+        return !isWalkable(level, forward, state.mutableCells);
       case 'ifStar': {
         const hasUncollected = state.robot.stars.some((s) =>
           positionEquals(s, forward)
@@ -178,7 +334,7 @@ export function generateExecutionPlan(
         return hasUncollected;
       }
       case 'ifEmpty':
-        return isWalkable(level, forward);
+        return isWalkable(level, forward, state.mutableCells);
       default:
         return false;
     }
@@ -197,14 +353,18 @@ export function generateExecutionPlan(
 
     state.highlightedBlockId = block.id;
     steps.push({
-      state: { ...state, robot: cloneRobotState(state.robot) },
+      state: {
+        ...state,
+        robot: cloneRobotState(state.robot),
+        mutableCells: cloneMutableCells(state.mutableCells),
+      },
       blockId: block.id,
     });
 
     switch (block.type) {
       case 'move': {
         const nextPos = getForwardPosition(state.robot);
-        if (!isWalkable(level, nextPos)) {
+        if (!isWalkable(level, nextPos, state.mutableCells)) {
           state.status = 'failed';
           state.error = '机器人撞到了障碍物！';
           return false;
@@ -218,14 +378,27 @@ export function generateExecutionPlan(
         if (starIndex !== -1) {
           const [collected] = state.robot.stars.splice(starIndex, 1);
           state.collectedStars.push(collected);
+          state.mutableCells = updateStarGates(
+            state.mutableCells,
+            state.collectedStars.length
+          );
         }
+
+        state.mutableCells = updatePressurePlates(
+          state.mutableCells,
+          nextPos
+        );
 
         const cell = getCellAt(level, nextPos);
         if (cell === 'pit') {
           state.status = 'failed';
           state.error = '机器人掉进了陷阱！';
           steps.push({
-            state: { ...state, robot: cloneRobotState(state.robot) },
+            state: {
+              ...state,
+              robot: cloneRobotState(state.robot),
+              mutableCells: cloneMutableCells(state.mutableCells),
+            },
           });
           return false;
         }
@@ -282,7 +455,11 @@ export function generateExecutionPlan(
     }
 
     steps.push({
-      state: { ...state, robot: cloneRobotState(state.robot) },
+      state: {
+        ...state,
+        robot: cloneRobotState(state.robot),
+        mutableCells: cloneMutableCells(state.mutableCells),
+      },
     });
     return true;
   }
@@ -315,7 +492,12 @@ export function generateExecutionPlan(
   }
 
   steps.push({
-    state: { ...state, robot: cloneRobotState(state.robot), highlightedBlockId: undefined },
+    state: {
+      ...state,
+      robot: cloneRobotState(state.robot),
+      mutableCells: cloneMutableCells(state.mutableCells),
+      highlightedBlockId: undefined,
+    },
   });
 
   return steps;

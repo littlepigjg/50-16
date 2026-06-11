@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
-import type { CellType, Direction, EditorTool, Position } from '../../engine/types';
-import { positionEquals } from '../../engine/GameEngine';
+import type { CellType, Direction, EditorTool, MutableCell, Position } from '../../engine/types';
+import { positionEquals, getMutableCellAt } from '../../engine/GameEngine';
 
 interface EditorGridProps {
   width: number;
@@ -9,10 +9,38 @@ interface EditorGridProps {
   start: Position;
   goal: Position;
   stars: Position[];
+  mutableCells: MutableCell[];
   startDirection: Direction;
   tool: EditorTool;
   onCellClick: (x: number, y: number) => void;
 }
+
+const ToggleDoorCell: React.FC = () => (
+  <div className="w-full h-full flex items-center justify-center">
+    <div className="w-4/5 h-4/5 rounded-sm bg-gradient-to-br from-amber-500 to-amber-700 border-2 border-amber-800 flex items-center justify-center">
+      <span className="text-white text-xs font-bold">🔒</span>
+    </div>
+  </div>
+);
+
+const PressurePlateCell: React.FC = () => (
+  <div className="w-full h-full flex items-center justify-center">
+    <div className="w-3/4 h-3/4 rounded-full bg-gradient-to-br from-cyan-300 to-cyan-500 flex items-center justify-center shadow-md">
+      <span className="text-white text-xs font-bold">⬆</span>
+    </div>
+  </div>
+);
+
+const StarGateCell: React.FC<{ requiredStars?: number }> = ({ requiredStars = 1 }) => (
+  <div className="w-full h-full flex items-center justify-center">
+    <div className="w-4/5 h-4/5 rounded-lg bg-gradient-to-br from-purple-500 to-purple-700 border-2 border-purple-800 flex items-center justify-center">
+      <div className="text-center">
+        <span className="text-xs">⭐</span>
+        <span className="text-white text-xs font-bold block">{requiredStars}</span>
+      </div>
+    </div>
+  </div>
+);
 
 const WallCell: React.FC = () => (
   <div className="w-full h-full bg-gradient-to-br from-gray-600 to-gray-800 flex items-center justify-center">
@@ -91,6 +119,7 @@ export const EditorGrid: React.FC<EditorGridProps> = ({
   start,
   goal,
   stars,
+  mutableCells,
   startDirection,
   tool,
   onCellClick,
@@ -120,6 +149,7 @@ export const EditorGrid: React.FC<EditorGridProps> = ({
             const isStart = positionEquals(pos, start);
             const isGoal = positionEquals(pos, goal);
             const hasStar = starKeys.has(`${x},${y}`);
+            const mutableCell = getMutableCellAt(mutableCells, pos);
 
             return (
               <div
@@ -140,6 +170,10 @@ export const EditorGrid: React.FC<EditorGridProps> = ({
               >
                 {cell === 'wall' && <WallCell />}
                 {cell === 'pit' && <PitCell />}
+                
+                {mutableCell?.state.type === 'toggleDoor' && <ToggleDoorCell />}
+                {mutableCell?.state.type === 'pressurePlate' && <PressurePlateCell />}
+                {mutableCell?.state.type === 'starGate' && <StarGateCell requiredStars={mutableCell.state.requiredStars} />}
 
                 {isStart && <StartMarker />}
                 {isStart && <DirectionIndicator direction={startDirection} />}

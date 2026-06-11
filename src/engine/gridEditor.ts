@@ -1,5 +1,5 @@
-import type { CellType, EditorTool, Level, Position } from './types';
-import { positionEquals } from './GameEngine';
+import type { CellType, EditorTool, Level, MutableCell, Position } from './types';
+import { positionEquals, getMutableCellAt } from './GameEngine';
 import { createEmptyGrid } from './GameEngine';
 
 export type ObstacleType = 'wall' | 'pit';
@@ -150,6 +150,7 @@ export interface HandleEditorToolParams {
   start: Position;
   goal: Position;
   stars: Position[];
+  mutableCells?: MutableCell[];
   width: number;
   height: number;
 }
@@ -159,14 +160,68 @@ export interface EditorToolResult {
   start?: Position;
   goal?: Position;
   stars?: Position[];
+  mutableCells?: MutableCell[];
   consumed: boolean;
   blocked?: boolean;
   message?: string;
   messageType?: 'info' | 'warning' | 'error';
 }
 
+function removeMutableCellAt(
+  mutableCells: MutableCell[],
+  pos: Position
+): MutableCell[] {
+  return mutableCells.filter(
+    (mc) => !(mc.position.x === pos.x && mc.position.y === pos.y)
+  );
+}
+
+function toggleMutableCell(
+  grid: CellType[][],
+  mutableCells: MutableCell[],
+  pos: Position,
+  type: 'toggleDoor' | 'pressurePlate' | 'starGate'
+): { grid: CellType[][]; mutableCells: MutableCell[]; added: boolean } {
+  const existing = getMutableCellAt(mutableCells, pos);
+  if (existing) {
+    return {
+      grid: setCell(grid, pos, 'empty'),
+      mutableCells: removeMutableCellAt(mutableCells, pos),
+      added: false,
+    };
+  }
+
+  let newCell: MutableCell;
+  switch (type) {
+    case 'toggleDoor':
+      newCell = {
+        position: { ...pos },
+        state: { type: 'toggleDoor', isOpen: false, groupId: 'door1' },
+      };
+      break;
+    case 'pressurePlate':
+      newCell = {
+        position: { ...pos },
+        state: { type: 'pressurePlate', isPressed: false, targetGroupId: 'door1' },
+      };
+      break;
+    case 'starGate':
+      newCell = {
+        position: { ...pos },
+        state: { type: 'starGate', isOpen: false, requiredStars: 1 },
+      };
+      break;
+  }
+
+  return {
+    grid: setCell(grid, pos, type),
+    mutableCells: [...removeMutableCellAt(mutableCells, pos), newCell],
+    added: true,
+  };
+}
+
 export function handleEditorToolClick(params: HandleEditorToolParams): EditorToolResult {
-  const { tool, pos, grid, start, goal, stars, width, height } = params;
+  const { tool, pos, grid, start, goal, stars, mutableCells = [], width, height } = params;
 
   const clampedPos = clampPosition(pos, width, height);
 
@@ -247,6 +302,59 @@ export function handleEditorToolClick(params: HandleEditorToolParams): EditorToo
           toggleResult.previousType === 'pit'
             ? '已移除陷阱'
             : `已在 (${clampedPos.x},${clampedPos.y}) 放置陷阱`,
+        messageType: 'info',
+      };
+    }
+
+    case 'toggleDoor':
+    case 'pressurePlate':
+    case 'starGate': {
+      const typeLabels: Record<string, string> = {
+        toggleDoor: '开关门',
+        pressurePlate: '压力板',
+        starGate: '星星门',
+      };
+      const label = typeLabels[tool];
+      if (positionEquals(clampedPos, start)) {
+        return {
+          consumed: false,
+          blocked: true,
+          messageType: 'warning',
+          message: `不能在起点位置放置${label}`,
+        };
+      }
+      if (positionEquals(clampedPos, goal)) {
+        return {
+          consumed: false,
+          blocked: true,
+          messageType: 'warning',
+          message: `不能在终点位置放置${label}`,
+        };
+      }
+      const currentCell = getCell(grid, clampedPos);
+      if (currentCell && currentCell !== 'empty' && currentCell !== tool) {
+        return {
+          consumed: false,
+          blocked: true,
+          messageType: 'warning',
+          message: '该位置已有其他元素，请先用擦除工具清除',
+        };
+      }
+      const toggleResult = toggleMutableCell(
+        grid,
+        mutableCells,
+        clampedPos,
+        tool as 'toggleDoor' | 'pressurePlate' | 'starGate'
+      );
+      const newStarsAfter = removeStarAt(stars, clampedPos);
+      return {
+        grid: toggleResult.grid,
+        mutableCells: toggleResult.mutableCells,
+        stars: newStarsAfter,
+        consumed: true,
+        message: toggleResult.added
+          ? `已在 (${clampedPos.x},${clampedPos.y}) 放置${label}`
+          : `已移除${label}`,
         messageType: 'info',
       };
     }
@@ -337,18 +445,34 @@ export function handleEditorToolClick(params: HandleEditorToolParams): EditorToo
 
     case 'erase': {
       let newGrid = grid;
+      let newMutableCells = mutableCells;
       const current = getCell(grid, clampedPos);
       const erasedWhat: string[] = [];
-      if (current && current !== 'empty') {
+
+      const mutableCell = getMutableCellAt(mutableCells, clampedPos);
+      if (mutableCell) {
+        const typeLabels: Record<string, string> = {
+          toggleDoor: '开关门',
+          pressurePlate: '压力板',
+          starGate: '星星门',
+        };
         newGrid = setCell(grid, clampedPos, 'empty');
-        erasedWhat.push(current === 'wall' ? '墙壁' : '陷阱');
+        newMutableCells = removeMutableCellAt(mutableCells, clampedPos);
+        erasedWhat.push(typeLabels[mutableCell.state.type] || '机关');
+      } else if (current && current !== 'empty') {
+        newGrid = setCell(grid, clampedPos, 'empty');
+        const label = current === 'wall' ? '墙壁' : current === 'pit' ? '陷阱' : current;
+        erasedWhat.push(label);
       }
+
       const hadStar = stars.some((s) => positionEquals(s, clampedPos));
       if (hadStar) erasedWhat.push('星星');
       const newStars = removeStarAt(stars, clampedPos);
+
       return {
         grid: newGrid,
         stars: newStars,
+        mutableCells: newMutableCells,
         consumed: true,
         message: erasedWhat.length > 0
           ? `已清除 (${clampedPos.x},${clampedPos.y}) 的${erasedWhat.join('和')}`

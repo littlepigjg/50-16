@@ -832,6 +832,204 @@ export const LEVELS: Level[] = [
     allowedBlocks: ALL_BLOCKS,
     hint: '终极关卡，善用函数和循环！加油！',
   },
+  {
+    id: 'level-36',
+    name: '第36关：压力板与门',
+    description: '踩下压力板可以打开门！想办法通过。',
+    difficulty: 3,
+    width: 6,
+    height: 5,
+    grid: (() => {
+      const g = makeGrid(6, 5);
+      g[2][3] = 'toggleDoor';
+      g[2][1] = 'pressurePlate';
+      return g;
+    })(),
+    start: { x: 0, y: 2 },
+    startDirection: 1,
+    goal: { x: 5, y: 2 },
+    stars: [],
+    mutableCells: [
+      {
+        position: { x: 3, y: 2 },
+        state: { type: 'toggleDoor', isOpen: false, groupId: 'door1' },
+      },
+      {
+        position: { x: 1, y: 2 },
+        state: { type: 'pressurePlate', isPressed: false, targetGroupId: 'door1' },
+      },
+    ],
+    allowedBlocks: BASIC_LOOP,
+    hint: '先踩压力板(第2格)开门，再通过。注意：离开压力板门会关上！',
+  },
+  {
+    id: 'level-37',
+    name: '第37关：星星之门',
+    description: '收集足够的星星才能打开星之门！',
+    difficulty: 4,
+    width: 7,
+    height: 5,
+    grid: (() => {
+      const g = makeGrid(7, 5);
+      g[2][4] = 'starGate';
+      return g;
+    })(),
+    start: { x: 0, y: 2 },
+    startDirection: 1,
+    goal: { x: 6, y: 2 },
+    stars: [
+      { x: 2, y: 0 },
+      { x: 2, y: 4 },
+    ],
+    mutableCells: [
+      {
+        position: { x: 4, y: 2 },
+        state: { type: 'starGate', isOpen: false, requiredStars: 2 },
+      },
+    ],
+    allowedBlocks: BASIC_LOOP,
+    hint: '先收集2颗星星，星之门就会打开，然后通过。',
+  },
+  {
+    id: 'level-38',
+    name: '第38关：双压力板',
+    description: '两个压力板控制两扇门，规划好路线！',
+    difficulty: 5,
+    width: 7,
+    height: 7,
+    grid: (() => {
+      const g = makeGrid(7, 7);
+      g[3][2] = 'toggleDoor';
+      g[3][4] = 'toggleDoor';
+      g[1][1] = 'pressurePlate';
+      g[5][5] = 'pressurePlate';
+      return g;
+    })(),
+    start: { x: 0, y: 3 },
+    startDirection: 1,
+    goal: { x: 6, y: 3 },
+    stars: [{ x: 3, y: 3 }],
+    mutableCells: [
+      {
+        position: { x: 2, y: 3 },
+        state: { type: 'toggleDoor', isOpen: false, groupId: 'doorA' },
+      },
+      {
+        position: { x: 4, y: 3 },
+        state: { type: 'toggleDoor', isOpen: true, groupId: 'doorB' },
+      },
+      {
+        position: { x: 1, y: 1 },
+        state: { type: 'pressurePlate', isPressed: false, targetGroupId: 'doorA' },
+      },
+      {
+        position: { x: 5, y: 5 },
+        state: { type: 'pressurePlate', isPressed: false, targetGroupId: 'doorB' },
+      },
+    ],
+    allowedBlocks: CONDITION_BLOCKS,
+    maxBlocks: 12,
+    hint: '先去左上角踩A板开A门，通过后B门本来开着，但要小心...',
+  },
+  {
+    id: 'level-39',
+    name: '第39关：机关迷宫',
+    description: '压力板、星星门、墙壁...考验你的策略！',
+    difficulty: 6,
+    width: 8,
+    height: 8,
+    grid: (() => {
+      const g = makeGrid(8, 8, [
+        [3, 0], [3, 1], [3, 2],
+        [4, 5], [4, 6], [4, 7],
+      ]);
+      g[3][3] = 'toggleDoor';
+      g[4][4] = 'starGate';
+      g[1][6] = 'pressurePlate';
+      return g;
+    })(),
+    start: { x: 0, y: 0 },
+    startDirection: 1,
+    goal: { x: 7, y: 7 },
+    stars: [
+      { x: 1, y: 0 },
+      { x: 0, y: 7 },
+      { x: 7, y: 0 },
+    ],
+    mutableCells: [
+      {
+        position: { x: 3, y: 3 },
+        state: { type: 'toggleDoor', isOpen: false, groupId: 'gate1' },
+      },
+      {
+        position: { x: 4, y: 4 },
+        state: { type: 'starGate', isOpen: false, requiredStars: 2 },
+      },
+      {
+        position: { x: 6, y: 1 },
+        state: { type: 'pressurePlate', isPressed: false, targetGroupId: 'gate1' },
+      },
+    ],
+    allowedBlocks: ALL_BLOCKS,
+    maxBlocks: 15,
+    hint: '收集星星开启星之门，踩压力板开启另一个门。',
+  },
+  {
+    id: 'level-40',
+    name: '第40关：机关大师',
+    description: '终极机关挑战，证明你是机关大师！',
+    difficulty: 8,
+    width: 10,
+    height: 10,
+    grid: (() => {
+      const g = makeGrid(10, 10, [
+        [2, 2], [2, 3], [2, 4], [2, 5], [2, 6],
+        [7, 3], [7, 4], [7, 5], [7, 6], [7, 7],
+        [4, 0], [4, 1],
+        [5, 8], [5, 9],
+      ]);
+      g[4][2] = 'toggleDoor';
+      g[5][7] = 'toggleDoor';
+      g[2][4] = 'starGate';
+      g[7][5] = 'pressurePlate';
+      g[1][8] = 'pressurePlate';
+      return g;
+    })(),
+    start: { x: 0, y: 0 },
+    startDirection: 1,
+    goal: { x: 9, y: 9 },
+    stars: [
+      { x: 0, y: 9 },
+      { x: 9, y: 0 },
+      { x: 5, y: 2 },
+      { x: 4, y: 7 },
+    ],
+    mutableCells: [
+      {
+        position: { x: 2, y: 4 },
+        state: { type: 'toggleDoor', isOpen: false, groupId: 'door1' },
+      },
+      {
+        position: { x: 7, y: 5 },
+        state: { type: 'toggleDoor', isOpen: false, groupId: 'door2' },
+      },
+      {
+        position: { x: 4, y: 2 },
+        state: { type: 'starGate', isOpen: false, requiredStars: 2 },
+      },
+      {
+        position: { x: 5, y: 7 },
+        state: { type: 'pressurePlate', isPressed: false, targetGroupId: 'door1' },
+      },
+      {
+        position: { x: 8, y: 1 },
+        state: { type: 'pressurePlate', isPressed: false, targetGroupId: 'door2' },
+      },
+    ],
+    allowedBlocks: ALL_BLOCKS,
+    maxBlocks: 20,
+    hint: '规划路线：先收集星星开星门，再踩压力板开其他门。',
+  },
 ];
 
 export function getLevelById(id: string): Level | undefined {

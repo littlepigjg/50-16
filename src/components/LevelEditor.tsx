@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import type { BlockType, Direction, EditorTool, Level, Position } from '../engine/types';
+import type { BlockType, Direction, EditorTool, Level, MutableCell, Position } from '../engine/types';
 import { validateLevel } from '../engine/GameEngine';
 import { BLOCK_CONFIGS } from '../engine/blocks';
 import {
@@ -57,6 +57,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   const [startDirection, setStartDirection] = useState<Direction>(editLevel?.startDirection || 1);
   const [goal, setGoal] = useState<Position>(editLevel?.goal || { x: 7, y: 7 });
   const [stars, setStars] = useState<Position[]>(editLevel?.stars || []);
+  const [mutableCells, setMutableCells] = useState<MutableCell[]>(editLevel?.mutableCells || []);
   const [allowedBlocks, setAllowedBlocks] = useState<BlockType[]>(
     editLevel?.allowedBlocks || ALL_BLOCK_TYPES
   );
@@ -93,8 +94,9 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
       setStart(clampPosition(start, newWidth, newHeight));
       setGoal(clampPosition(goal, newWidth, newHeight));
       setStars(stars.filter((s) => s.x < newWidth && s.y < newHeight));
+      setMutableCells(mutableCells.filter((mc) => mc.position.x < newWidth && mc.position.y < newHeight));
     },
-    [grid, width, height, start, goal, stars]
+    [grid, width, height, start, goal, stars, mutableCells]
   );
 
   const handleCellClick = useCallback(
@@ -106,6 +108,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
         start,
         goal,
         stars,
+        mutableCells,
         width,
         height,
       });
@@ -119,10 +122,11 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
       if (result.start) setStart(result.start);
       if (result.goal) setGoal(result.goal);
       if (result.stars) setStars(result.stars);
+      if (result.mutableCells) setMutableCells(result.mutableCells);
 
       if (errors.length > 0) setErrors([]);
     },
-    [tool, grid, start, goal, stars, width, height, errors.length, showToast]
+    [tool, grid, start, goal, stars, mutableCells, width, height, errors.length, showToast]
   );
 
   const level: Level = useMemo(
@@ -138,10 +142,11 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
       startDirection,
       goal,
       stars,
+      mutableCells,
       allowedBlocks,
       hint: hint || undefined,
     }),
-    [editLevel, name, description, difficulty, width, height, grid, start, startDirection, goal, stars, allowedBlocks, hint]
+    [editLevel, name, description, difficulty, width, height, grid, start, startDirection, goal, stars, mutableCells, allowedBlocks, hint]
   );
 
   const runValidation = (): boolean => {
@@ -190,6 +195,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
       setStartDirection(imported.startDirection);
       setGoal(imported.goal);
       setStars(imported.stars);
+      setMutableCells(imported.mutableCells || []);
       setAllowedBlocks(imported.allowedBlocks);
       setHint(imported.hint || '');
       setShowImport(false);
@@ -439,6 +445,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                     start={start}
                     goal={goal}
                     stars={stars}
+                    mutableCells={mutableCells}
                     startDirection={startDirection}
                     tool={tool}
                     onCellClick={handleCellClick}

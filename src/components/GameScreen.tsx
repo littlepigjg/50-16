@@ -307,6 +307,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
                   level={level}
                   robotState={currentState.robot}
                   collectedStars={currentState.collectedStars}
+                  mutableCells={currentState.mutableCells || []}
                   cellSize={cellSize}
                   isAnimating={isRunning}
                 />

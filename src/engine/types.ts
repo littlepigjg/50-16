@@ -14,7 +14,34 @@ export const DirectionNames: Record<Direction, string> = {
   3: '左',
 };
 
-export type CellType = 'empty' | 'wall' | 'start' | 'goal' | 'star' | 'pit';
+export type CellType = 'empty' | 'wall' | 'start' | 'goal' | 'star' | 'pit' | 'toggleDoor' | 'pressurePlate' | 'starGate';
+
+export type MutableCellType = 'toggleDoor' | 'pressurePlate' | 'starGate';
+
+export interface ToggleDoorState {
+  type: 'toggleDoor';
+  isOpen: boolean;
+  groupId?: string;
+}
+
+export interface PressurePlateState {
+  type: 'pressurePlate';
+  isPressed: boolean;
+  targetGroupId: string;
+}
+
+export interface StarGateState {
+  type: 'starGate';
+  isOpen: boolean;
+  requiredStars: number;
+}
+
+export type MutableCellState = ToggleDoorState | PressurePlateState | StarGateState;
+
+export interface MutableCell {
+  position: Position;
+  state: MutableCellState;
+}
 
 export interface Cell {
   type: CellType;
@@ -43,6 +70,7 @@ export interface Level {
   startDirection: Direction;
   goal: Position;
   stars: Position[];
+  mutableCells?: MutableCell[];
   maxBlocks?: number;
   allowedBlocks: BlockType[];
   hint?: string;
@@ -91,6 +119,7 @@ export interface ExecutionState {
   collectedStars: Position[];
   currentStep: number;
   totalSteps: number;
+  mutableCells: MutableCell[];
   error?: string;
   highlightedBlockId?: string;
 }
@@ -110,4 +139,7 @@ export type EditorTool =
   | 'goal'
   | 'star'
   | 'pit'
+  | 'toggleDoor'
+  | 'pressurePlate'
+  | 'starGate'
   | 'erase';

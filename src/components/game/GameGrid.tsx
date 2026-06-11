@@ -1,11 +1,12 @@
 import React, { useMemo } from 'react';
-import type { CellType, Direction, Level, Position, RobotState } from '../../engine/types';
-import { positionEquals } from '../../engine/GameEngine';
+import type { CellType, Direction, Level, MutableCell, Position, RobotState } from '../../engine/types';
+import { positionEquals, getMutableCellAt } from '../../engine/GameEngine';
 
 interface GameGridProps {
   level: Level;
   robotState: RobotState;
   collectedStars: Position[];
+  mutableCells: MutableCell[];
   cellSize?: number;
   isAnimating?: boolean;
 }
@@ -17,7 +18,57 @@ const DIRECTION_ROTATION: Record<Direction, number> = {
   3: 180,
 };
 
-const CellContent: React.FC<{ type: CellType }> = ({ type }) => {
+const ToggleDoor: React.FC<{ isOpen: boolean }> = ({ isOpen }) => (
+  <div className={`w-full h-full flex items-center justify-center transition-all duration-300 ${isOpen ? 'opacity-40' : 'opacity-100'}`}>
+    <div className={`w-4/5 h-4/5 rounded-sm flex items-center justify-center transition-all duration-300
+      ${isOpen
+        ? 'bg-gradient-to-br from-amber-200 to-amber-400 border-2 border-dashed border-amber-500'
+        : 'bg-gradient-to-br from-amber-500 to-amber-700 border-2 border-amber-800'
+      }`}>
+      <span className="text-white text-sm font-bold drop-shadow">
+        {isOpen ? '🔓' : '🔒'}
+      </span>
+    </div>
+  </div>
+);
+
+const PressurePlate: React.FC<{ isPressed: boolean }> = ({ isPressed }) => (
+  <div className="w-full h-full flex items-center justify-center">
+    <div className={`w-3/4 h-3/4 rounded-full flex items-center justify-center transition-all duration-200
+      ${isPressed
+        ? 'bg-gradient-to-br from-cyan-400 to-cyan-600 scale-90 shadow-inner'
+        : 'bg-gradient-to-br from-cyan-300 to-cyan-500 scale-100 shadow-md'
+      }`}>
+      <span className="text-white text-xs font-bold">
+        {isPressed ? '⬇' : '⬆'}
+      </span>
+    </div>
+  </div>
+);
+
+const StarGate: React.FC<{ isOpen: boolean; requiredStars: number }> = ({ isOpen, requiredStars }) => (
+  <div className={`w-full h-full flex items-center justify-center transition-all duration-300 ${isOpen ? 'opacity-50' : 'opacity-100'}`}>
+    <div className={`w-4/5 h-4/5 rounded-lg flex items-center justify-center transition-all duration-300
+      ${isOpen
+        ? 'bg-gradient-to-br from-purple-200 to-purple-400 border-2 border-dashed border-purple-500'
+        : 'bg-gradient-to-br from-purple-500 to-purple-700 border-2 border-purple-800'
+      }`}>
+      <div className="text-center">
+        <span className="text-xs">⭐</span>
+        <span className="text-white text-xs font-bold block">
+          {requiredStars}
+        </span>
+      </div>
+    </div>
+  </div>
+);
+
+interface CellContentProps {
+  type: CellType;
+  mutableCell?: MutableCell;
+}
+
+const CellContent: React.FC<CellContentProps> = ({ type, mutableCell }) => {
   switch (type) {
     case 'wall':
       return (
@@ -34,6 +85,25 @@ const CellContent: React.FC<{ type: CellType }> = ({ type }) => {
             </div>
           </div>
         </div>
+      );
+    case 'toggleDoor':
+      return (
+        <ToggleDoor
+          isOpen={mutableCell?.state.type === 'toggleDoor' ? mutableCell.state.isOpen : false}
+        />
+      );
+    case 'pressurePlate':
+      return (
+        <PressurePlate
+          isPressed={mutableCell?.state.type === 'pressurePlate' ? mutableCell.state.isPressed : false}
+        />
+      );
+    case 'starGate':
+      return (
+        <StarGate
+          isOpen={mutableCell?.state.type === 'starGate' ? mutableCell.state.isOpen : false}
+          requiredStars={mutableCell?.state.type === 'starGate' ? mutableCell.state.requiredStars : 0}
+        />
       );
     default:
       return null;
@@ -133,6 +203,7 @@ export const GameGrid: React.FC<GameGridProps> = ({
   level,
   robotState,
   collectedStars,
+  mutableCells,
   cellSize = 60,
 }) => {
   const { grid, width, height, start, goal, stars } = level;
@@ -174,33 +245,36 @@ export const GameGrid: React.FC<GameGridProps> = ({
           height: height * cellSize,
         }}
       >
-        {cells.map(({ x, y, type }) => (
-          <div
-            key={`cell-${x}-${y}`}
-            className={`absolute border border-slate-300/50
-              ${(x + y) % 2 === 0 ? 'bg-slate-50' : 'bg-slate-100'}
-            `}
-            style={{
-              left: x * cellSize,
-              top: y * cellSize,
-              width: cellSize,
-              height: cellSize,
-            }}
-          >
-            <CellContent type={type} />
+        {cells.map(({ x, y, type }) => {
+          const mutableCell = getMutableCellAt(mutableCells, { x, y });
+          return (
+            <div
+              key={`cell-${x}-${y}`}
+              className={`absolute border border-slate-300/50
+                ${(x + y) % 2 === 0 ? 'bg-slate-50' : 'bg-slate-100'}
+              `}
+              style={{
+                left: x * cellSize,
+                top: y * cellSize,
+                width: cellSize,
+                height: cellSize,
+              }}
+            >
+              <CellContent type={type} mutableCell={mutableCell} />
 
-            {positionEquals({ x, y }, start) && <Start />}
+              {positionEquals({ x, y }, start) && <Start />}
 
-            {positionEquals({ x, y }, goal) && <Goal />}
+              {positionEquals({ x, y }, goal) && <Goal />}
 
-            {starIds.has(`${x},${y}`) && (
-              <Star
-                collected={collectedIds.has(`${x},${y}`)}
-                justCollected={false}
-              />
-            )}
-          </div>
-        ))}
+              {starIds.has(`${x},${y}`) && (
+                <Star
+                  collected={collectedIds.has(`${x},${y}`)}
+                  justCollected={false}
+                />
+              )}
+            </div>
+          );
+        })}
 
         <div
           className="absolute transition-all duration-300 ease-in-out"
